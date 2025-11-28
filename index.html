@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QC-ML Simulator - Inspeção de Qualidade</title> 
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.0.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+    
+    <style>
+        /* Cores Padrão */
+        :root {
+            --cor-principal: #00ff88; /* Verde Neon */
+            --cor-secundaria: #4e9af1; /* Azul Ação */
+            --cor-erro: #ff6b6b; /* Vermelho Erro */
+            --cor-fundo-escuro: #1a1a1a;
+            --cor-card-fundo: #2a2a2a;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: linear-gradient(135deg, #000, var(--cor-fundo-escuro)); 
+            color: #fff; font-family: 'Arial', sans-serif; 
+            overflow-x: hidden;
+            transition: filter 0.3s;
+            min-height: 100vh;
+        }
+
+        /* --- LOGIN SECTION --- */
+        #loginSection {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); display: flex; align-items: center; justify-content: center;
+            z-index: 9999; flex-direction: column; padding: 20px;
+        }
+        .login-box {
+            background: rgba(255,255,255,0.05);
+            padding: 30px; border-radius: 20px;
+            backdrop-filter: blur(5px); border: 2px solid rgba(0,255,136,0.5);
+            box-shadow: 0 0 20px rgba(0,255,136,0.3);
+            width: 100%; max-width: 400px; text-align: center;
+        }
+        .login-box h2 { color: var(--cor-principal); margin-bottom: 20px; text-shadow: 0 0 5px var(--cor-principal); } 
+        .login-box input {
+            width: 100%; padding: 12px; margin: 10px 0; border: none;
+            border-radius: 10px; background: rgba(255,255,255,0.15);
+            color: white; font-size: 16px;
+        }
+        .login-box button {
+            width: 100%; padding: 12px; margin: 10px 0; border: none;
+            border-radius: 10px; background: var(--cor-principal); color: black;
+            font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        .login-box button:hover { background: #00cc66; }
+        .tab-btn { background: none; border: none; color: var(--cor-principal); font-size: 14px; margin: 0 10px; cursor: pointer; }
+        .tab-btn.active { text-decoration: underline; font-weight: bold; }
+
+        /* --- MAIN SYSTEM LAYOUT (GRID) --- */
+        #mainSystem { 
+            display: grid;
+            grid-template-columns: 1fr 350px; 
+            gap: 30px;
+            padding: 30px;
+            max-width: 1400px; 
+            margin: 0 auto;
+            min-height: 100vh; 
+            display: none;
+        }
+
+        /* Coluna da Câmera e Controles */
+        #camera-controls-column {
+            display: flex; 
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            padding-top: 0; 
+        }
+
+        /* --- CONTROLES SUPERIORES (FIXOS) --- */
+        #super-controls { 
+            position: fixed; 
+            top: 30px; 
+            right: 30px; 
+            display: flex; 
+            gap: 10px; 
+            background: rgba(0,0,0,0.8); 
+            padding: 10px; 
+            border-radius: 15px;
+            z-index: 1000; 
+        }
+        #super-controls button { 
+            padding: 8px 12px; font-size: 16px; min-width: 40px;
+            background: #333; color: white; border: 1px solid #555;
+            border-radius: 8px; cursor: pointer;
+        }
+        #super-controls button:hover { background: #555; }
+        #emergency-stop { background: var(--cor-erro) !important; font-weight: bold; }
+        #logout-btn { background: #ff6b6b !important; }
+
+        /* --- CÂMERA E IA --- */
+        #webcam-container {
+            display: flex; 
+            justify-content: center; 
+            margin: 20px 0;
+            min-height: 400px;
+            width: 100%;
+            display: none; 
+        }
+        canvas {
+            border: 4px solid var(--cor-principal); border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.5);
+            max-width: 100%;
+            display: none; 
+        }
+        
+        /* --- DISPLAY DE PORCENTAGEM (LIMPO E MODERNO) --- */
+        #confidence-display {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 1.8rem; 
+            font-weight: 700;
+            text-align: center;
+            padding: 15px;
+            margin-top: 15px; 
+            margin-bottom: 20px;
+            background: #111; 
+            border-radius: 12px;
+            min-height: 60px; 
+            width: 100%;
+            max-width: 500px;
+            color: #fff; 
+            border: 2px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 1px;
+        }
+
+        /* STATUS E LOG */
+        #status { 
+            font-size: 20px; text-align: center; padding: 15px; 
+            background: rgba(0, 0, 0, 0.8); margin: 15px auto; 
+            border-radius: 15px; max-width: 600px;
+            border: 1px solid #333;
+            width: 100%;
+            position: relative; 
+        }
+        
+        .btn-group { margin: 20px 0; }
+        button.action-btn { 
+            padding: 15px 30px; margin: 0 10px; border: none; 
+            border-radius: 25px; cursor: pointer; font-size: 16px; 
+            font-weight: bold; transition: all 0.3s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        button.action-btn:hover { transform: scale(1.05); }
+        #start-btn { background: var(--cor-secundaria); color: white; }
+        #start-btn:hover { background: #3a7fd1; }
+        #reset-btn { background: var(--cor-erro); color: white; }
+        #reset-btn:hover { background: #cc5454; }
+        
+        /* CONTADORES */
+        .counters { 
+            display: flex; justify-content: center; gap: 20px; flex-wrap: wrap;
+            margin: 30px 0; font-size: 18px; text-align: center;
+            width: 100%;
+        }
+        .counter-item {
+            padding: 10px 15px;
+            background: var(--cor-card-fundo);
+            border-radius: 8px;
+            min-width: 120px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .counter-item strong {
+            display: block;
+            font-size: 2rem;
+            color: var(--cor-principal);
+            margin-top: 5px;
+        }
+        #esteira-status {
+             font-weight: bold;
+             color: white; 
+             font-size: 24px; 
+             padding: 10px 20px;
+             border-radius: 10px;
+        }
+
+        /* --- DASHBOARD LATERAL --- */
+        #stats-dashboard-column {
+            padding: 25px;
+            background: var(--cor-fundo-escuro);
+            border-radius: 15px;
+            border: 2px solid var(--cor-principal);
+            box-shadow: 0 0 25px rgba(0, 255, 136, 0.4); 
+            text-align: left;
+            height: fit-content; 
+            position: sticky; 
+            top: 30px; 
+        }
+        
+        #stats-dashboard-column h3 {
+            color: var(--cor-principal); 
+            border-bottom: 2px solid var(--cor-principal);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            text-shadow: 0 0 3px rgba(0, 255, 136, 0.7);
+        }
+        
+        #historical-log-container {
+             display: none; 
+             margin-top: 20px;
+        }
+        #commands-log {
+             max-height: 350px; 
+             overflow-y: auto; 
+             padding: 10px;
+             background: #111;
+             border-radius: 8px;
+             font-size: 0.8rem;
+             border: 1px solid #333;
+        }
+        #commands-log div {
+            padding: 6px 0;
+            border-bottom: 1px dashed #333;
+            color: #aaa;
+        }
+        
+        #toggle-log-btn {
+            background: var(--cor-secundaria); 
+            color: white; 
+            padding: 12px 15px;
+            border: none;
+            border-radius: 10px;
+            width: 100%;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px; 
+            transition: background 0.3s;
+        }
+        #toggle-log-btn:hover { background: #3a7fd1; }
+
+
+        .realtime-stat-block {
+            padding: 12px;
+            border-radius: 8px;
+            margin: 10px 0;
+            background: var(--cor-card-fundo);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 5px solid var(--cor-principal);
+        }
+        
+        #realtime-taxa { border-left-color: var(--cor-secundaria); }
+        .realtime-stat-block strong {
+            font-size: 1.8rem; 
+            color: var(--cor-principal);
+            font-weight: bolder;
+        }
+        
+        #realtime-danificado {
+            color: var(--cor-erro) !important;
+            border-left-color: var(--cor-erro) !important;
+        }
+        #realtime-danificado strong {
+            color: var(--cor-erro) !important;
+        }
+
+        /* --- TELA INICIAL PÓS-LOGIN --- */
+        #startScreen {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center; 
+            width: 100%;
+            margin-top: 50px; 
+        }
+
+        /* CONFIG BOX */
+        .quick-config-box {
+            background: rgba(26, 26, 26, 0.9);
+            padding: 30px;
+            border-radius: 15px;
+            border: 1px solid #444; 
+            width: 100%;
+            max-width: 450px;
+            margin-bottom: 30px;
+            text-align: left;
+        }
+        .quick-config-box h3 { color: var(--cor-principal); margin-bottom: 20px; text-align: center;}
+        .quick-config-box label { display: block; margin-top: 15px; font-weight: bold; color: #ccc; }
+        .quick-config-box input {
+            width: 100%; padding: 10px; margin-top: 5px; border-radius: 8px;
+            border: 1px solid #555; background: #333; color: white; font-size: 16px;
+        }
+
+        /* ITENS DE PRODUÇÃO ATIVA */
+        #activeProduction {
+            display: none; 
+            width: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center;
+            padding-top: 0; 
+        }
+        
+        #status-active { 
+            padding: 10px; 
+            background: var(--cor-card-fundo); 
+            border-radius: 8px;
+            width: 100%; 
+            max-width: 600px;
+            text-align: center;
+            margin-bottom: 20px; 
+            margin-top: 30px; 
+        }
+        
+        /* Estilos Toast */
+        .toast {
+            position: fixed; bottom: 20px; right: 20px;
+            background: #333; color: white; padding: 15px;
+            border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            opacity: 0; transition: opacity 0.3s, transform 0.3s;
+            transform: translateY(100%); z-index: 99999;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: var(--cor-principal); color: black; font-weight: bold; }
+        .toast.error { background: var(--cor-erro); color: black; font-weight: bold; }
+        
+    </style>
+</head>
+<body>
+
+    <div id="loginSection">
+        <div class="login-box">
+            <h2>SISTEMA DE INSPEÇÃO</h2> 
+            <p>Controle de Qualidade Automático</p>
+
+            <div style="margin: 20px 0;">
+                <button class="tab-btn active" onclick="window.showTab('login')">Login</button>
+                <button class="tab-btn" onclick="window.showTab('register')">Cadastrar</button>
+            </div>
+
+            <div id="loginForm">
+                <input type="email" id="loginEmail" placeholder="Email" />
+                <input type="password" id="loginPassword" placeholder="Senha" />
+                <button onclick="window.handleLogin()">ENTRAR</button>
+            </div>
+
+            <div id="registerForm" style="display: none;">
+                <input type="text" id="regName" placeholder="Nome completo" />
+                <input type="tel" id="regPhone" placeholder="Telefone (DDD)" />
+                <input type="email" id="regEmail" placeholder="Email" />
+                <input type="password" id="regPassword" placeholder="Senha (6+)" />
+                <button onclick="window.handleRegister()">CADASTRAR</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="super-controls" style="display: none;">
+        <button id="emergency-stop" title="Emergência">🛑</button>
+        <button id="logout-btn" title="Encerrar Turno e Sair">🚪</button>
+    </div>
+
+    <div id="mainSystem">
+        
+        <div id="camera-controls-column">
+            
+            <div id="startScreen">
+                
+                <div id="status">Aguardando configuração do turno...</div>
+
+                <div class="quick-config-box">
+                    <h3>Dados do Turno</h3>
+                    
+                    <div style="text-align: center; margin-bottom: 20px; padding: 10px; background: #111; border-radius: 8px;">
+                        <p style="margin: 0; color: #ccc;">Operador Logado:</p>
+                        <h3 id="displayOperatorName" style="color: var(--cor-principal); margin: 5px 0 0 0;">N/A</h3> 
+                    </div>
+                    
+                    <label for="input-maquina">Tipo/Nome da Máquina</label>
+                    <input type="text" id="input-maquina" value="Esteira de Qualidade - Linha A" required>
+
+                    <label for="input-meta">Meta de Produção (Peças)</label>
+                    <input type="number" id="input-meta" placeholder="Ex: 10000" min="100" required>
+                </div>
+
+                <div class="btn-group">
+                    <button id="start-btn" class="action-btn">INICIAR ESTEIRA / TURNO</button>
+                    <button id="reset-btn" class="action-btn">RESET CONTADORES</button>
+                </div>
+                
+                <div class="counters">
+                    <div class="counter-item">🖊️ Canetas: <strong id="count-caneta">0</strong></div>
+                    <div class="counter-item">⚠️ Danificados: <strong id="count-danificado">0</strong></div>
+                    <div class="counter-item" id="esteira-status" style="background: var(--cor-erro);">PARADA</div>
+                </div>
+            </div>
+
+            <div id="activeProduction">
+                <div id="status-active" style="padding: 10px; background: #222; border-radius: 8px;">TURNO ATIVO</div> 
+                <div id="webcam-container"></div>
+                <div id="confidence-display" style="display: none;">AGUARDANDO...</div>
+            </div>
+        </div>
+
+        <div id="stats-dashboard-column">
+            <h3>📈 Produção em Tempo Real 🕒</h3>
+            
+            <div id="turno-info" style="margin-bottom: 20px; font-size: 0.9rem; color: #ccc;">
+                <p>Operador: <strong id="display-operador" style="color: white;">N/A</strong></p> 
+                <p>Máquina: <strong id="display-maquina" style="color: white;">N/A</strong></p>
+                <p>Meta: <strong id="display-meta" style="color: white;">0</strong> peças</p>
+            </div>
+            <hr style="border-color: #555;">
+
+            <div class="realtime-stat-block">
+                <span>Total Aprovado:</span>
+                <strong id="realtime-caneta">0</strong>
+            </div>
+
+            <div class="realtime-stat-block" id="realtime-danificado">
+                <span>Total Rejeitado:</span>
+                <strong id="realtime-danificado-val">0</strong>
+            </div>
+
+            <div class="realtime-stat-block">
+                <span>Total Processado:</span>
+                <strong id="realtime-total">0</strong>
+            </div>
+
+            <div class="realtime-stat-block" id="realtime-taxa">
+                <span>Taxa de Rejeição:</span>
+                <strong>0.00%</strong>
+            </div>
+            
+            <button id="toggle-log-btn" onclick="window.toggleHistoricalLog()">Mostrar Histórico de Ações</button>
+
+            <div id="historical-log-container">
+                <h3 style="margin-top: 30px;">📄 Histórico de Ações</h3>
+                <div id="commands-log"></div>
+            </div>
+            </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        // ----------------------------------------------------
+        // I. FIREBASE IMPORTS AND CONFIG
+        // ----------------------------------------------------
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+        import { getDatabase, ref, set, get, onValue, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDJBdK9I-jtg9ujTc9Xsxr-hnPfkId4wIU",
+            authDomain: "pdv1-77632.firebaseapp.com",
+            databaseURL: "https://pdv1-77632-default-rtdb.firebaseio.com",
+            projectId: "pdv1-77632",
+            storageBucket: "pdv1-77632.firebaseapp.com",
+            messagingSenderId: "246033791117",
+            appId: "1:246033791117:web:7b70b511ea8d8c5ba1cac4"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        window.authInstance = getAuth(app);
+        window.db = getDatabase(app);
+        
+        // Exportando as funções do Firebase para o escopo global (window)
+        window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
+        window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+        window.onAuthStateChanged = onAuthStateChanged;
+        window.signOut = signOut;
+        window.ref = ref;
+        window.set = set;
+        window.push = push;
+        window.onValue = onValue; 
+        window.get = get; 
+        
+        
+        // === CONFIGURAÇÕES GLOBAIS (CALIBRAÇÃO) ===
+        // CORREÇÃO CRÍTICA: Definido como "./" para funcionar quando os arquivos
+        // de modelo (model.json, etc.) estão na mesma pasta do index.html (solução para erro 404 no GitHub Pages)
+        const URL_MODEL = "./"; 
+        
+        const CONFIRMATION_TIME = 200; 
+        const MIN_PROB = 0.75; // Limite mínimo de certeza (75%)
+
+        // === VARIÁVEIS GLOBAIS DE CONTROLE DE ESTADO ===
+        let model, webcam, maxPredictions;
+        let isPaused = false;
+        let esteiraParada = true;
+        
+        let countCaneta = 0;
+        let countDanificado = 0; 
+
+        // VARIÁVEIS PARA LÓGICA DE CONTROLE DE TEMPO E ESTADO
+        let currentDetectedClass = null; // A classe que está sendo monitorada (ex: "Caneta")
+        let lastDetectionTime = 0;       // Timestamp do início da detecção confiável
+        let isObjectCounted = false;     // Flag para garantir uma contagem por objeto estável
+
+        let currentUser = null;
+        let sessionId = null;
+        
+        let currentOperatorName = 'N/A'; 
+
+        let turnoConfig = {
+            operador: 'N/A',
+            maquina: 'N/A',
+            metaPecas: 0
+        };
+
+        // Elementos UI
+        const loginSectionEl = document.getElementById('loginSection');
+        const mainSystemEl = document.getElementById('mainSystem');
+        const startScreenEl = document.getElementById('startScreen');
+        const activeProductionEl = document.getElementById('activeProduction');
+        const statusEl = document.getElementById("status");
+        const statusActiveEl = document.getElementById("status-active"); 
+        const startBtn = document.getElementById("start-btn");
+        const countCanetaEl = document.getElementById("count-caneta");
+        const countDanificadoEl = document.getElementById("count-danificado"); 
+        const esteiraStatusEl = document.getElementById("esteira-status");
+        const commandsLogEl = document.getElementById("commands-log"); 
+        const historicalLogContainerEl = document.getElementById("historical-log-container");
+        const toggleLogBtn = document.getElementById("toggle-log-btn");
+        const webcamContainerEl = document.getElementById('webcam-container');
+        const superControlsEl = document.getElementById('super-controls'); 
+        const displayOperatorNameEl = document.getElementById('displayOperatorName'); 
+        const confidenceDisplayEl = document.getElementById('confidence-display'); 
+        const realtimeDanificadoValEl = document.getElementById('realtime-danificado-val');
+        const realtimeCanetaEl = document.getElementById('realtime-caneta');
+        const realtimeTotalEl = document.getElementById('realtime-total');
+        const realtimeTaxaEl = document.getElementById('realtime-taxa').querySelector('strong');
+        
+        // --- FUNÇÕES DE UTILIDADE ---
+        
+        window.showToast = (message, type = 'default') => {
+            const toast = document.getElementById('toast');
+            toast.className = `toast show ${type}`;
+            toast.textContent = message;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        };
+        
+        function logAction(action, detail) {
+            const timestamp = new Date().toLocaleTimeString('pt-BR');
+            const newLog = document.createElement('div');
+            newLog.innerHTML = `<span style="color: #00ff88;">[${timestamp}]</span> <strong>${action}:</strong> ${detail}`;
+            commandsLogEl.prepend(newLog); // Adiciona no topo
+            if (commandsLogEl.children.length > 50) {
+                commandsLogEl.removeChild(commandsLogEl.lastChild); // Limita o tamanho
+            }
+        }
+        
+        window.toggleHistoricalLog = () => {
+            const isVisible = historicalLogContainerEl.style.display !== 'none';
+            historicalLogContainerEl.style.display = isVisible ? 'none' : 'block';
+            toggleLogBtn.textContent = isVisible ? 'Mostrar Histórico de Ações' : 'Ocultar Histórico de Ações';
+        };
+        
+        function updateUI() {
+            countCanetaEl.textContent = countCaneta;
+            countDanificadoEl.textContent = countDanificado;
+        }
+        
+        function liberarEsteira() {
+            esteiraParada = false;
+            esteiraStatusEl.textContent = "RODANDO";
+            esteiraStatusEl.style.background = 'var(--cor-principal)';
+            logAction("SISTEMA", "Esteira de inspeção liberada.");
+        }
+        
+        function pararEsteira() {
+            isPaused = true;
+            esteiraParada = true;
+            esteiraStatusEl.textContent = "PARADA";
+            esteiraStatusEl.style.background = 'var(--cor-erro)';
+            if (webcam && webcam.stop) webcam.stop();
+            logAction("SISTEMA", "Esteira de inspeção parada (Emergência/Pausa).");
+        }
+        
+        // --- FUNÇÕES DE LOGIN NO WINDOW (para o HTML achar) ---
+        
+        window.showTab = (tab) => {
+            document.getElementById('loginForm').style.display = tab === 'login' ? 'block' : 'none';
+            document.getElementById('registerForm').style.display = tab === 'register' ? 'block' : 'none';
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            if (event && event.currentTarget) {
+                event.currentTarget.classList.add('active');
+            }
+        };
+
+        window.handleLogin = async () => {
+            const email = document.getElementById('loginEmail').value;
+            const pass = document.getElementById('loginPassword').value;
+            
+            if (!email || !pass) {
+                window.showToast("Preencha email e senha.", 'error');
+                return;
+            }
+
+            try {
+                await window.signInWithEmailAndPassword(window.authInstance, email, pass);
+                window.showToast("Login bem-sucedido! Iniciando sistema...", 'success');
+
+            } catch(e) { 
+                let errorMessage = 'Erro ao logar. Verifique as credenciais.';
+                if (e.code === 'auth/wrong-password') {
+                    errorMessage = 'Senha incorreta.';
+                } else if (e.code === 'auth/user-not-found') {
+                    errorMessage = 'Usuário não encontrado. Cadastre-se.';
+                }
+                window.showToast(errorMessage, 'error'); 
+                console.error("Erro no login:", e);
+            }
+        };
+
+        window.handleRegister = async () => {
+            const name = document.getElementById('regName').value.trim();
+            const phone = document.getElementById('regPhone').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const pass = document.getElementById('regPassword').value;
+            
+            if(!name || pass.length < 6) {
+                window.showToast("Preencha nome e senha (mín. 6 caracteres)", "error");
+                return;
+            }
+
+            try {
+                const userCredential = await window.createUserWithEmailAndPassword(window.authInstance, email, pass);
+                const uid = userCredential.user.uid;
+                
+                await window.set(window.ref(window.db, `users/${uid}`), {
+                    name: name,
+                    phone: phone,
+                    email: email,
+                    role: 'operator'
+                });
+
+                window.showToast("Usuário criado com sucesso! Faça login.", "success");
+            } catch(e) { 
+                window.showToast(e.message, 'error'); 
+                console.error("Erro no registro:", e);
+            }
+        };
+        
+        // --- FUNÇÕES DE TURNO FIREBASE ---
+        async function startSession() {
+            if(!currentUser) return false;
+            
+            turnoConfig.operador = currentOperatorName; 
+            turnoConfig.maquina = document.getElementById('input-maquina').value.trim() || 'Maquina Indefinida';
+            turnoConfig.metaPecas = parseInt(document.getElementById('input-meta').value) || 0;
+
+            if(turnoConfig.metaPecas < 100) {
+                 window.showToast("Meta mínima é 100 peças!", "error");
+                 return false;
+            }
+
+            // Inicia uma nova sessão
+            sessionId = window.push(window.ref(window.db, `sessions/${currentUser.uid}`)).key;
+            
+            await window.set(window.ref(window.db, `sessions/${currentUser.uid}/${sessionId}`), {
+                operador: turnoConfig.operador,
+                maquina: turnoConfig.maquina,
+                metaPecas: turnoConfig.metaPecas,
+                startTime: new Date().toISOString(),
+                status: 'ATIVO',
+                counts: { countCaneta: 0, countDanificado: 0 }
+            });
+            
+            document.getElementById('display-operador').textContent = turnoConfig.operador;
+            document.getElementById('display-maquina').textContent = turnoConfig.maquina;
+            document.getElementById('display-meta').textContent = turnoConfig.metaPecas.toLocaleString('pt-BR');
+            
+            logAction("TURNO", `Iniciado na máquina: ${turnoConfig.maquina} (Meta: ${turnoConfig.metaPecas})`);
+            
+            return true;
+        }
+
+        async function updateFirebaseCounters() {
+            if (!sessionId || !currentUser) return;
+            
+            // 1. Atualiza o contador da sessão atual
+            await window.set(window.ref(window.db, `sessions/${currentUser.uid}/${sessionId}/counts`), {
+                countCaneta, countDanificado, lastUpdate: new Date().toISOString()
+            });
+            
+            // 2. Atualiza o contador total do usuário (usado no painel)
+            await window.set(window.ref(window.db, `totals/${currentUser.uid}`), {
+                countCaneta: countCaneta,
+                countDanificado: countDanificado
+            });
+        }
+        
+        async function resetFirebaseCounters() {
+            if (!currentUser) return;
+            try {
+                // Zera os totais no Firebase
+                await window.set(window.ref(window.db, `totals/${currentUser.uid}`), {
+                    countCaneta: 0,
+                    countDanificado: 0
+                });
+                countCaneta = 0;
+                countDanificado = 0;
+                updateUI();
+                logAction("CONTADOR", "Contadores zerados localmente e no Firebase.");
+                window.showToast("Contadores totais zerados no Firebase!", "success");
+            } catch (e) {
+                console.error("Erro ao zerar contadores do Firebase:", e);
+                window.showToast("Erro ao zerar contadores do Firebase", "error");
+            }
+        }
+        
+        function setupRealtimeStatsListener() {
+             if (!currentUser) return;
+             const statsRef = window.ref(window.db, `totals/${currentUser.uid}`);
+            
+             window.onValue(statsRef, (snapshot) => {
+                 if (snapshot.exists()) {
+                     const data = snapshot.val();
+                     const totalCanetas = data.countCaneta || 0;
+                     const totalDanificados = data.countDanificado || 0;
+                     const totalProcessado = totalCanetas + totalDanificados;
+                     
+                     let taxaRejeicao = 0;
+                     if (totalProcessado > 0) {
+                         taxaRejeicao = (totalDanificados / totalProcessado) * 100;
+                     }
+
+                     realtimeCanetaEl.textContent = totalCanetas;
+                     realtimeDanificadoValEl.textContent = totalDanificados;
+                     realtimeTotalEl.textContent = totalProcessado;
+                     realtimeTaxaEl.textContent = taxaRejeicao.toFixed(2) + "%";
+
+                 } else {
+                     realtimeCanetaEl.textContent = 0;
+                     realtimeDanificadoValEl.textContent = 0;
+                     realtimeTotalEl.textContent = 0;
+                     realtimeTaxaEl.textContent = "0.00%";
+                 }
+             }, (error) => {
+                 console.error("Erro ao escutar estatísticas em tempo real:", error);
+             });
+        }
+        
+        // --- INÍCIO DO SISTEMA E CONTROLE DE DETECÇÃO ---
+        
+        startBtn.onclick = async () => {
+            const success = await startSession();
+            if (success) {
+                await initCameraAndModel();
+            }
+        };
+
+
+        async function initCameraAndModel() {
+            
+            startScreenEl.style.display = 'none';
+            activeProductionEl.style.display = 'flex';
+            statusActiveEl.style.display = 'block';
+            
+            confidenceDisplayEl.style.display = 'flex'; 
+            confidenceDisplayEl.textContent = "INICIALIZANDO...";
+
+            try {
+                // URL_MODEL é a variável que foi corrigida no topo para "./"
+                const modelURL = URL_MODEL + "model.json";
+                const metadataURL = URL_MODEL + "metadata.json";
+
+                statusActiveEl.innerHTML = "Carregando Modelo de IA...";
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                
+                // Configuração da Câmera (400x400 e espelhamento)
+                const flip = true; 
+                webcam = new tmImage.Webcam(400, 400, flip); 
+                
+                statusActiveEl.innerHTML = "Acessando Câmera...";
+                
+                await webcam.setup(); 
+                
+                webcamContainerEl.innerHTML = "";
+                webcamContainerEl.style.display = 'flex';
+                webcamContainerEl.appendChild(webcam.canvas);
+                
+                if(webcam.canvas) {
+                     webcam.canvas.style.display = 'block'; 
+                }
+                
+                await webcam.play(); 
+
+                liberarEsteira();
+                statusActiveEl.innerHTML = "<strong>TURNO ATIVO</strong> 🟢";
+                statusActiveEl.style.color = "var(--cor-principal)";
+                window.showToast("Câmera e IA iniciadas com sucesso!", 'success');
+                
+                // Reseta variáveis de estado na inicialização
+                currentDetectedClass = null;
+                lastDetectionTime = 0;
+                isObjectCounted = false;
+                
+                window.requestAnimationFrame(loop);
+
+            } catch (e) {
+                statusEl.textContent = "Erro ao iniciar o sistema: " + e.message;
+                window.showToast("Erro ao carregar modelo ou câmera. Verifique permissões.", "error");
+                
+                startScreenEl.style.display = 'flex';
+                activeProductionEl.style.display = 'none';
+                confidenceDisplayEl.style.display = 'none'; 
+                console.error("Erro no carregamento da câmera/modelo:", e);
+                
+                if (webcam && webcam.stop) webcam.stop();
+            }
+        }
+
+        async function loop() {
+            if (!isPaused && webcam) {
+                webcam.update(); 
+                await predict();
+            }
+            window.requestAnimationFrame(loop);
+        }
+
+        // =========================================================
+        // === FUNÇÃO PREDICT (COMPLETA) ===
+        // =========================================================
+        async function predict() {
+            if (isPaused || !model || !webcam.canvas) return; 
+
+            // 1. Obtém as previsões
+            const prediction = await model.predict(webcam.canvas);
+
+            // 2. Encontra a classe com maior probabilidade
+            let maxPrediction = prediction[0];
+            for (let i = 1; i < prediction.length; i++) {
+                if (prediction[i].probability > maxPrediction.probability) {
+                    maxPrediction = prediction[i];
+                }
+            }
+
+            const nomeClasse = maxPrediction.className;
+            // Onde estava a variável incompleta 'm'
+            const probabilidade = maxPrediction.probability; 
+
+            // 3. Atualiza o display de confiança
+            confidenceDisplayEl.textContent = `${nomeClasse}: ${(probabilidade * 100).toFixed(2)}%`;
+            confidenceDisplayEl.style.color = probabilidade >= MIN_PROB ? 'var(--cor-principal)' : '#fff';
+            
+            // 4. Lógica de Estabilidade de Detecção
+            const now = Date.now();
+
+            if (probabilidade >= MIN_PROB) {
+                // Se a detecção for confiável e a classe for a mesma da anterior
+                if (nomeClasse === currentDetectedClass) {
+                    // Checa se o tempo de confirmação foi atingido E se não foi contado ainda
+                    if (!isObjectCounted && (now - lastDetectionTime) >= CONFIRMATION_TIME) {
+                        
+                        if (nomeClasse === 'Caneta') {
+                            countCaneta++;
+                            window.showToast(`✅ APROVADO: ${nomeClasse}`, 'success');
+                            logAction("INSPEÇÃO", "Objeto Aprovado (Caneta) contado.");
+                        } else if (nomeClasse === 'Danificado') {
+                            countDanificado++;
+                            window.showToast(`❌ REJEITADO: ${nomeClasse}`, 'error');
+                            logAction("INSPEÇÃO", "Objeto REJEITADO (Danificado) contado.");
+                        }
+                        
+                        // Atualiza UI e Firebase
+                        updateUI();
+                        isObjectCounted = true; // Marca como contado para evitar loop
+                        updateFirebaseCounters(); 
+                    }
+                } else {
+                    // Nova detecção de classe confiável, reseta o timer
+                    currentDetectedClass = nomeClasse;
+                    lastDetectionTime = now;
+                    isObjectCounted = false; // Permite a contagem do novo objeto
+                }
+            } else {
+                // Se a probabilidade for baixa, ou for "Ausente", reseta o estado.
+                if (nomeClasse === 'Ausente' || probabilidade < MIN_PROB) {
+                     // Reseta o estado apenas se a classe atual não for o que acabamos de contar
+                    if (isObjectCounted) {
+                        currentDetectedClass = null;
+                        isObjectCounted = false;
+                    }
+                }
+            }
+        }
+        
+        // --- LISTENERS E CONTROLES ---
+        
+        document.getElementById("reset-btn").onclick = () => {
+             // Zera contadores locais e no Firebase
+             resetFirebaseCounters();
+        };
+
+        document.getElementById("emergency-stop").onclick = pararEsteira;
+        
+        document.getElementById("logout-btn").onclick = () => {
+             window.signOut(window.authInstance);
+             logAction("SISTEMA", "Turno encerrado. Logout.");
+             window.showToast("Sessão encerrada com sucesso!", 'default');
+             // Atualizar UI de volta para a tela de login
+             pararEsteira();
+             mainSystemEl.style.display = 'none';
+             superControlsEl.style.display = 'none';
+             loginSectionEl.style.display = 'flex';
+             currentUser = null;
+             sessionId = null;
+             // Se houver mais variáveis de estado de turno, elas devem ser resetadas aqui.
+        };
+
+        async function loadOperatorInfo(uid) {
+            try {
+                const userRef = window.ref(window.db, `users/${uid}`);
+                const snapshot = await window.get(userRef);
+                if (snapshot.exists()) {
+                    const userData = snapshot.val();
+                    currentOperatorName = userData.name || 'Operador ID: ' + uid.substring(0, 4);
+                    displayOperatorNameEl.textContent = currentOperatorName;
+                    
+                    // Inicializa os contadores com os totais do Firebase
+                    const totalsRef = window.ref(window.db, `totals/${uid}`);
+                    const totalsSnapshot = await window.get(totalsRef);
+                    if(totalsSnapshot.exists()) {
+                        const totalsData = totalsSnapshot.val();
+                        countCaneta = totalsData.countCaneta || 0;
+                        countDanificado = totalsData.countDanificado || 0;
+                        updateUI();
+                    }
+                }
+            } catch (e) {
+                console.error("Erro ao carregar info do operador:", e);
+                window.showToast("Erro ao carregar dados do usuário.", 'error');
+            }
+        }
+
+        // --- AUTENTICAÇÃO E INÍCIO ---
+        window.onAuthStateChanged(window.authInstance, (user) => {
+            if (user) {
+                currentUser = user;
+                loginSectionEl.style.display = 'none';
+                mainSystemEl.style.display = 'grid';
+                superControlsEl.style.display = 'flex';
+                loadOperatorInfo(user.uid);
+                setupRealtimeStatsListener();
+                logAction("SISTEMA", "Usuário autenticado. Configurando turno.");
+
+            } else {
+                currentUser = null;
+                loginSectionEl.style.display = 'flex';
+                mainSystemEl.style.display = 'none';
+                superControlsEl.style.display = 'none';
+                displayOperatorNameEl.textContent = 'N/A';
+                currentOperatorName = 'N/A';
+                pararEsteira(); // Garante que a câmera pare se o usuário sair
+            }
+        });
+        
+    </script>
+
+</body>
+</html>
